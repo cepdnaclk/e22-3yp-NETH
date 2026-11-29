@@ -25,6 +25,17 @@ from neth_backend.security.passwords import hash_password
 from neth_backend.security.rbac import Role
 from neth_backend.services.commands import CommandRegistry, DownlinkPublisher
 from neth_backend.services.mqtt_worker import BackendMqttWorker
+from neth_backend.storage.object_store import (
+    AsyncS3SigV4Store,
+    LocalFsObjectStore,
+    ObjectStore,
+)
+from neth_backend.storage.tiering import TieredStorageManager
+from neth_backend.storage.warm_cache import (
+    InMemoryWarmCache,
+    RedisWarmCache,
+    WarmCache,
+)
 
 
 async def _bootstrap_admin(
@@ -55,6 +66,8 @@ def create_app(
     settings: BackendSettings | None = None,
     oidc_http_client: httpx.AsyncClient | None = None,
     downlink_publisher: DownlinkPublisher | None = None,
+    object_store: ObjectStore | None = None,
+    warm_cache: WarmCache | None = None,
 ) -> FastAPI:
     cfg = settings or BackendSettings()
     engine = create_db_engine(cfg.database_url)
@@ -65,15 +78,39 @@ def create_app(
     command_registry = CommandRegistry()
     mqtt_worker = BackendMqttWorker(cfg, session_factory, realtime_hub)
 
+    if object_store is not None:
+        resolved_store = object_store
+    elif cfg.s3_endpoint:
+        resolved_store = AsyncS3SigV4Store(
+            endpoint=cfg.s3_endpoint,
+            access_key=cfg.s3_access_key,
+            secret_key=cfg.s3_secret_key,
+            region=cfg.s3_region,
+        )
+    else:
+        resolved_store = LocalFsObjectStore(cfg.local_storage_dir)
+
+    if warm_cache is not None:
+        resolved_cache = warm_cache
+    elif cfg.redis_url:
+        resolved_cache = RedisWarmCache(cfg.redis_url)
+    else:
+        resolved_cache = InMemoryWarmCache()
+
+    storage_manager = TieredStorageManager(cfg, resolved_store, resolved_cache)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await init_db(engine)
         await _bootstrap_admin(session_factory, cfg)
+        await storage_manager.ensure_ready()
         await mqtt_worker.start()
         try:
             yield
         finally:
             await mqtt_worker.stop()
+            await resolved_cache.close()
+            await resolved_store.close()
             await engine.dispose()
 
     app = FastAPI(
@@ -90,6 +127,7 @@ def create_app(
     app.state.command_registry = command_registry
     app.state.mqtt_worker = mqtt_worker
     app.state.downlink_publisher = downlink_publisher or mqtt_worker.publish_downlink
+    app.state.storage_manager = storage_manager
 
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
