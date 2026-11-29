@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+import httpx
 import pytest
 
 from neth_gateway.buffer import OfflineBuffer
@@ -86,7 +86,7 @@ def test_sd_watcher_rejects_non_images_and_symlinks(tmp_path: Path) -> None:
         buf.close()
 
 
-def test_gateway_local_station_rejects_unauthenticated_and_bad_uploads(tmp_path: Path) -> None:
+async def test_gateway_local_station_rejects_unauthenticated_and_bad_uploads(tmp_path: Path) -> None:
     settings = GatewaySettings(
         gateway_id="GW-01",
         fleet_secret=FLEET_SECRET.decode("utf-8"),
@@ -103,22 +103,26 @@ def test_gateway_local_station_rejects_unauthenticated_and_bad_uploads(tmp_path:
         settings.media_watch_dir, settings.media_staging_dir, buf, "https://backend"
     )
     app = create_gateway_local_app(svc, watcher, settings.local_api_token)
-    client = TestClient(app)
 
     try:
-        unauth = client.get("/local/buffer")
-        assert unauth.status_code == 401
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://gateway"
+        ) as client:
+            unauth = await client.get("/local/buffer")
+            assert unauth.status_code == 401
 
-        wrong = client.get("/local/buffer", headers={"Authorization": "Bearer wrong"})
-        assert wrong.status_code == 403
+            wrong = await client.get(
+                "/local/buffer", headers={"Authorization": "Bearer wrong"}
+            )
+            assert wrong.status_code == 403
 
-        bad_file = client.post(
-            "/local/ingest/images",
-            headers={"Authorization": "Bearer strong-station-token"},
-            files=[("files", ("../../evil.jpg", b"#!/bin/sh\nrm -rf /", "image/jpeg"))],
-        )
-        assert bad_file.status_code == 200
-        assert bad_file.json()["staged_count"] == 0
-        assert bad_file.json()["rejected_files"] == ["evil.jpg"]
+            bad_file = await client.post(
+                "/local/ingest/images",
+                headers={"Authorization": "Bearer strong-station-token"},
+                files=[("files", ("../../evil.jpg", b"#!/bin/sh\nrm -rf /", "image/jpeg"))],
+            )
+            assert bad_file.status_code == 200
+            assert bad_file.json()["staged_count"] == 0
+            assert bad_file.json()["rejected_files"] == ["evil.jpg"]
     finally:
         buf.close()

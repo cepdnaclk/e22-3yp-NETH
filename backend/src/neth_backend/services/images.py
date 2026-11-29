@@ -249,9 +249,9 @@ async def ingest_single_image(
         or (default_node_id.strip() if default_node_id else None)
     )
     resolved_dt = (
-        captured_at_override
-        or processed.exif_captured_at
+        processed.exif_captured_at
         or fn_dt
+        or captured_at_override
     )
 
     missing: list[str] = []

@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import struct
 
-from fastapi.testclient import TestClient
 import httpx
 import pytest
 
@@ -210,13 +209,15 @@ async def test_gateway_sd_watcher_and_local_upload_endpoint(tmp_path: Path) -> N
 
         # Also test local HTTP station endpoint (FR-GW-03)
         app = create_gateway_local_app(svc, watcher, settings.local_api_token)
-        client = TestClient(app)
-        resp = client.post(
-            "/local/ingest/images",
-            headers={"Authorization": "Bearer station-secret-token"},
-            data={"default_node_id": "CAM-001"},
-            files=[("files", ("usb_photo.jpg", fake_jpeg, "image/jpeg"))],
-        )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://gateway"
+        ) as local_client:
+            resp = await local_client.post(
+                "/local/ingest/images",
+                headers={"Authorization": "Bearer station-secret-token"},
+                data={"default_node_id": "CAM-001"},
+                files=[("files", ("usb_photo.jpg", fake_jpeg, "image/jpeg"))],
+            )
         assert resp.status_code == 200
         assert resp.json()["staged_count"] == 1
         assert resp.json()["flushed_count"] == 1
