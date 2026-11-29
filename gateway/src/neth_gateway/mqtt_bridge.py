@@ -10,6 +10,7 @@ from pathlib import Path
 import ssl
 from typing import Any, Protocol
 
+import httpx
 import paho.mqtt.client as mqtt
 
 from .buffer import OfflineBuffer
@@ -111,6 +112,55 @@ class PahoMqttTlsTransport:
         try:
             await asyncio.to_thread(info.wait_for_publish, 5.0)
             return info.is_published()
+        except Exception:
+            return False
+
+
+class HttpBackendTransport:
+    """Brokerless HTTP relay transport posting gateway envelopes to FastAPI."""
+
+    def __init__(
+        self,
+        backend_api_url: str,
+        gateway_api_token: str,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        self._base_url = backend_api_url.rstrip("/")
+        self._token = gateway_api_token
+        self._external_client = http_client
+        self._client = http_client or httpx.AsyncClient(timeout=10.0)
+        self._handler: MessageHandler | None = None
+        self._active = True
+
+    @property
+    def is_connected(self) -> bool:
+        return self._active
+
+    def set_message_handler(self, handler: MessageHandler) -> None:
+        self._handler = handler
+
+    async def connect(self) -> None:
+        self._active = True
+
+    async def disconnect(self) -> None:
+        self._active = False
+        if self._external_client is None:
+            await self._client.aclose()
+
+    async def publish(self, topic: str, payload: bytes, qos: int = 1) -> bool:
+        if not self._active:
+            return False
+        headers: dict[str, str] = {}
+        if self._token:
+            headers["Authorization"] = f"Bearer {self._token}"
+        try:
+            body = {"topic": topic, "payload": json.loads(payload.decode("utf-8"))}
+            resp = await self._client.post(
+                f"{self._base_url}/api/v1/telemetry/ingest",
+                headers=headers,
+                json=body,
+            )
+            return resp.status_code == 200
         except Exception:
             return False
 

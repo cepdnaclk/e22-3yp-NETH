@@ -12,7 +12,7 @@ from .buffer import OfflineBuffer
 from .config import GatewaySettings
 from .hal import RadioTransport, SerialLoRaTransport, SimulatedMeshTransport
 from .media_ingest import RemovableMediaWatcher, create_gateway_local_app
-from .mqtt_bridge import PahoMqttTlsTransport
+from .mqtt_bridge import HttpBackendTransport, MqttTransport, PahoMqttTlsTransport
 from .service import GatewayService
 
 
@@ -36,16 +36,23 @@ def build_runtime(settings: GatewaySettings):
             spreading_factor=settings.spreading_factor,
         )
 
-    mqtt_transport = PahoMqttTlsTransport(
-        client_id=f"neth-gw-{settings.gateway_id}",
-        host=settings.mqtt_host,
-        port=settings.mqtt_port,
-        ca_cert=settings.mqtt_ca_cert,
-        client_cert=settings.mqtt_client_cert,
-        client_key=settings.mqtt_client_key,
-        subscribe_topics=(f"neth/v1/downlink/{settings.gateway_id}",),
-        tls_insecure=settings.mqtt_tls_insecure,
-    )
+    mqtt_transport: MqttTransport
+    if settings.use_http_bridge:
+        mqtt_transport = HttpBackendTransport(
+            backend_api_url=settings.backend_api_url,
+            gateway_api_token=settings.gateway_api_token,
+        )
+    else:
+        mqtt_transport = PahoMqttTlsTransport(
+            client_id=f"neth-gw-{settings.gateway_id}",
+            host=settings.mqtt_host,
+            port=settings.mqtt_port,
+            ca_cert=settings.mqtt_ca_cert,
+            client_cert=settings.mqtt_client_cert,
+            client_key=settings.mqtt_client_key,
+            subscribe_topics=(f"neth/v1/downlink/{settings.gateway_id}",),
+            tls_insecure=settings.mqtt_tls_insecure,
+        )
     service = GatewayService(settings, radio, mqtt_transport, buffer)
     watcher = RemovableMediaWatcher(
         watch_dir=settings.media_watch_dir,
@@ -82,7 +89,12 @@ def build_runtime(settings: GatewaySettings):
 def main() -> None:
     settings = GatewaySettings()
     app = build_runtime(settings)
-    uvicorn.run(app, host="0.0.0.0", port=8080, log_level="info")
+    uvicorn.run(
+        app,
+        host=settings.listen_host,
+        port=settings.listen_port,
+        log_level="info",
+    )
 
 
 if __name__ == "__main__":

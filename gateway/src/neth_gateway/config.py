@@ -42,6 +42,10 @@ class GatewaySettings(BaseSettings):
     sim_node_count: int = Field(default=10, ge=1, le=200)
     sim_interval_sec: float = Field(default=2.0, gt=0.05)
 
+    use_http_bridge: bool = False
+    listen_host: str = "0.0.0.0"
+    listen_port: int = Field(default=8080, ge=1, le=65535)
+
     @property
     def fleet_secret_bytes(self) -> bytes:
         return self.fleet_secret.encode("utf-8")

@@ -16,6 +16,7 @@ dashboard/coverage/
 *.local
 
 # Runtime / Secrets / Local DBs
+data/
 *.db
 *.db-wal
 *.db-shm

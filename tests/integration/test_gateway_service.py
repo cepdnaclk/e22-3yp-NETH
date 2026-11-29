@@ -11,10 +11,13 @@ import struct
 import httpx
 import pytest
 
+from neth_backend.config import BackendSettings
+from neth_backend.main import create_app
 from neth_gateway.buffer import OfflineBuffer
 from neth_gateway.config import GatewaySettings
 from neth_gateway.hal import RadioFrame, SimulatedMeshTransport
 from neth_gateway.media_ingest import RemovableMediaWatcher, create_gateway_local_app
+from neth_gateway.mqtt_bridge import HttpBackendTransport
 from neth_gateway.service import GatewayService
 from neth_proto import (
     ClimateReading,
@@ -224,3 +227,67 @@ async def test_gateway_sd_watcher_and_local_upload_endpoint(tmp_path: Path) -> N
     finally:
         await mock_http.aclose()
         buf.close()
+
+
+async def test_http_backend_transport_ingests_live_frames(tmp_path: Path) -> None:
+    be_cfg = BackendSettings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'be.db'}",
+        local_storage_dir=str(tmp_path / "buckets"),
+        jwt_secret="http-bridge-test-secret-key-at-least-32-bytes!",
+        cookie_secure=False,
+        bootstrap_admin_email="admin@dwc.lk",
+        bootstrap_admin_password="SuperAdmin!2026",
+        gateway_ingest_token="gw-bridge-token",
+    )
+    be_app = create_app(be_cfg)
+    gw_settings = _make_settings(tmp_path)
+    buf = OfflineBuffer(gw_settings.buffer_db_path)
+    sim = SimulatedMeshTransport(FLEET_SECRET, node_count=1, auto_generate=False)
+
+    async with be_app.router.lifespan_context(be_app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=be_app), base_url="http://backend"
+        ) as http_client:
+            http_bridge = HttpBackendTransport(
+                backend_api_url="http://backend",
+                gateway_api_token="gw-bridge-token",
+                http_client=http_client,
+            )
+            svc = GatewayService(gw_settings, sim, http_bridge, buf)
+            try:
+                pkt = encode_detection(
+                    DetectionPacket(
+                        nid="CAM-001",
+                        rtc=1_794_320_500,
+                        label="elephas_maximus",
+                        conf=0.95,
+                        batt=88,
+                        lat=7.25,
+                        lng=80.59,
+                        seq=1,
+                        hops=1,
+                    ),
+                    FLEET_SECRET,
+                )
+                res = await svc.process_radio_frame(
+                    RadioFrame(pkt, -80.0, 7.0, 9, 923.0)
+                )
+                assert res == "accepted"
+                assert buf.uplink_depth() == 0
+
+                tok = (
+                    await http_client.post(
+                        "/api/v1/auth/token",
+                        data={"username": "admin@dwc.lk", "password": "SuperAdmin!2026"},
+                    )
+                ).json()["access_token"]
+                nodes = (
+                    await http_client.get(
+                        "/api/v1/nodes", headers={"Authorization": f"Bearer {tok}"}
+                    )
+                ).json()
+                assert len(nodes) == 1
+                assert nodes[0]["node_id"] == "CAM-001"
+                assert nodes[0]["latest_detection"]["label"] == "elephas_maximus"
+            finally:
+                buf.close()
