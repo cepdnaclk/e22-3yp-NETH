@@ -38,7 +38,7 @@ _NODE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,16}$")
 _FILENAME_TS_RE = re.compile(
     r"(?:^|[_-])(?P<nid>[A-Za-z0-9-]{2,16})[_-](?P<date>\d{8})[_T-]?(?P<time>\d{6})"
 )
-_EXIF_NID_RE = re.compile(r"(?:NID[:=])?([A-Za-z0-9_-]{1,16})")
+_EXIF_NID_RE = re.compile(r"^(?:NID[:=])?([A-Za-z0-9_-]{1,16})$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +71,7 @@ def _extract_safe_node_id(raw: Any) -> str | None:
     text = "".join(ch for ch in text if 32 <= ord(ch) < 127).strip()
     if not text:
         return None
-    m = _EXIF_NID_RE.search(text)
+    m = _EXIF_NID_RE.fullmatch(text)
     if m and _NODE_ID_RE.match(m.group(1)):
         return m.group(1)
     return None
