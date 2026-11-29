@@ -1,0 +1,93 @@
+"""FastAPI application factory for NETH Backend (FR-API-01..03)."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from neth_backend.api.router import api_v1_router
+from neth_backend.config import BackendSettings
+from neth_backend.db.models import User, new_uuid
+from neth_backend.db.session import create_db_engine, create_session_factory, init_db
+from neth_backend.security.middleware import (
+    SecurityHeadersMiddleware,
+    SlidingWindowRateLimiter,
+)
+from neth_backend.security.oidc import OidcClient
+from neth_backend.security.passwords import hash_password
+from neth_backend.security.rbac import Role
+
+
+async def _bootstrap_admin(
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: BackendSettings,
+) -> None:
+    if not settings.bootstrap_admin_email or not settings.bootstrap_admin_password:
+        return
+    email = settings.bootstrap_admin_email.strip().lower()
+    async with session_factory() as db:
+        res = await db.execute(select(User).where(User.email == email))
+        if res.scalar_one_or_none() is None:
+            pw_hash = await hash_password(settings.bootstrap_admin_password)
+            db.add(
+                User(
+                    id=new_uuid(),
+                    email=email,
+                    name=settings.bootstrap_admin_name,
+                    role=Role.SUPER_ADMIN.value,
+                    password_hash=pw_hash,
+                    is_active=True,
+                )
+            )
+            await db.commit()
+
+
+def create_app(
+    settings: BackendSettings | None = None,
+    oidc_http_client: httpx.AsyncClient | None = None,
+) -> FastAPI:
+    cfg = settings or BackendSettings()
+    engine = create_db_engine(cfg.database_url)
+    session_factory = create_session_factory(engine)
+    rate_limiter = SlidingWindowRateLimiter()
+    oidc_client = OidcClient(cfg, http_client=oidc_http_client)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        await init_db(engine)
+        await _bootstrap_admin(session_factory, cfg)
+        yield
+        await engine.dispose()
+
+    app = FastAPI(
+        title="NETH Backend API",
+        version="1.0.0",
+        lifespan=lifespan,
+    )
+    app.state.settings = cfg
+    app.state.engine = engine
+    app.state.session_factory = session_factory
+    app.state.rate_limiter = rate_limiter
+    app.state.oidc_client = oidc_client
+
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    app.include_router(api_v1_router)
+    return app
