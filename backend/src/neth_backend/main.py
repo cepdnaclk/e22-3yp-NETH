@@ -15,6 +15,7 @@ from neth_backend.api.router import api_v1_router
 from neth_backend.config import BackendSettings
 from neth_backend.db.models import User, new_uuid
 from neth_backend.db.session import create_db_engine, create_session_factory, init_db
+from neth_backend.realtime.hub import RealtimeHub
 from neth_backend.security.middleware import (
     SecurityHeadersMiddleware,
     SlidingWindowRateLimiter,
@@ -22,6 +23,8 @@ from neth_backend.security.middleware import (
 from neth_backend.security.oidc import OidcClient
 from neth_backend.security.passwords import hash_password
 from neth_backend.security.rbac import Role
+from neth_backend.services.commands import CommandRegistry, DownlinkPublisher
+from neth_backend.services.mqtt_worker import BackendMqttWorker
 
 
 async def _bootstrap_admin(
@@ -51,19 +54,27 @@ async def _bootstrap_admin(
 def create_app(
     settings: BackendSettings | None = None,
     oidc_http_client: httpx.AsyncClient | None = None,
+    downlink_publisher: DownlinkPublisher | None = None,
 ) -> FastAPI:
     cfg = settings or BackendSettings()
     engine = create_db_engine(cfg.database_url)
     session_factory = create_session_factory(engine)
     rate_limiter = SlidingWindowRateLimiter()
     oidc_client = OidcClient(cfg, http_client=oidc_http_client)
+    realtime_hub = RealtimeHub()
+    command_registry = CommandRegistry()
+    mqtt_worker = BackendMqttWorker(cfg, session_factory, realtime_hub)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await init_db(engine)
         await _bootstrap_admin(session_factory, cfg)
-        yield
-        await engine.dispose()
+        await mqtt_worker.start()
+        try:
+            yield
+        finally:
+            await mqtt_worker.stop()
+            await engine.dispose()
 
     app = FastAPI(
         title="NETH Backend API",
@@ -75,6 +86,10 @@ def create_app(
     app.state.session_factory = session_factory
     app.state.rate_limiter = rate_limiter
     app.state.oidc_client = oidc_client
+    app.state.realtime_hub = realtime_hub
+    app.state.command_registry = command_registry
+    app.state.mqtt_worker = mqtt_worker
+    app.state.downlink_publisher = downlink_publisher or mqtt_worker.publish_downlink
 
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
