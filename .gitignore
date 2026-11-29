@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+coverage/
+
+# Node / Dashboard
+node_modules/
+dashboard/dist/
+dashboard/coverage/
+*.local
+
+# Runtime / Secrets / Local DBs
+*.db
+*.db-wal
+*.db-shm
+.env
+deploy/certs/
+deploy/.env
+*.log
