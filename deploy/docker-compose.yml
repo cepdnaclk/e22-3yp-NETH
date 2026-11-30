@@ -13,7 +13,7 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-neth}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neth_dev_postgres_password}
       POSTGRES_DB: ${POSTGRES_DB:-neth}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -33,7 +33,7 @@ services:
     environment:
       PGHOST: postgres
       PGUSER: ${POSTGRES_USER:-neth}
-      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-neth_dev_postgres_password}
       PGDATABASE: ${POSTGRES_DB:-neth}
       BACKUP_RETENTION_DAYS: 14
     volumes:
@@ -66,11 +66,11 @@ services:
     restart: unless-stopped
 
   minio:
-    image: minio/minio:RELEASE.2025-02-18T16-25-55Z
+    image: pgsty/minio:latest
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-nethminio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-neth_dev_minio_password}
     volumes:
       - minio_data:/data
     networks:
@@ -110,15 +110,15 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.backend
     environment:
-      NETH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-neth}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-neth}
+      NETH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-neth}:${POSTGRES_PASSWORD:-neth_dev_postgres_password}@postgres:5432/${POSTGRES_DB:-neth}
       NETH_REDIS_URL: redis://redis:6379/0
       NETH_S3_ENDPOINT: http://minio:9000
-      NETH_S3_ACCESS_KEY: ${MINIO_ROOT_USER}
-      NETH_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
-      NETH_JWT_SECRET: ${NETH_JWT_SECRET}
-      NETH_BOOTSTRAP_ADMIN_EMAIL: ${NETH_BOOTSTRAP_ADMIN_EMAIL}
-      NETH_BOOTSTRAP_ADMIN_PASSWORD: ${NETH_BOOTSTRAP_ADMIN_PASSWORD}
-      NETH_GATEWAY_INGEST_TOKEN: ${NETH_GATEWAY_INGEST_TOKEN}
+      NETH_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-nethminio}
+      NETH_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-neth_dev_minio_password}
+      NETH_JWT_SECRET: ${NETH_JWT_SECRET:-neth-local-dev-jwt-secret-key-32-bytes-minimum}
+      NETH_BOOTSTRAP_ADMIN_EMAIL: ${NETH_BOOTSTRAP_ADMIN_EMAIL:-admin@dwc.lk}
+      NETH_BOOTSTRAP_ADMIN_PASSWORD: ${NETH_BOOTSTRAP_ADMIN_PASSWORD:-SuperAdmin!2026}
+      NETH_GATEWAY_INGEST_TOKEN: ${NETH_GATEWAY_INGEST_TOKEN:-neth-local-gateway-ingest-token}
       NETH_MQTT_ENABLED: "true"
       NETH_MQTT_HOST: mosquitto
       NETH_MQTT_PORT: "8883"
@@ -156,15 +156,15 @@ services:
       dockerfile: deploy/Dockerfile.gateway
     environment:
       NETH_GW_GATEWAY_ID: GW-01
-      NETH_GW_FLEET_SECRET: ${NETH_GW_FLEET_SECRET}
+      NETH_GW_FLEET_SECRET: ${NETH_GW_FLEET_SECRET:-neth-local-fleet-secret-key-2026}
       NETH_GW_MQTT_HOST: mosquitto
       NETH_GW_MQTT_PORT: "8883"
       NETH_GW_MQTT_CA_CERT: /certs/ca.crt
       NETH_GW_MQTT_CLIENT_CERT: /certs/gateway.crt
       NETH_GW_MQTT_CLIENT_KEY: /certs/gateway.key
       NETH_GW_BACKEND_API_URL: http://backend:8000
-      NETH_GW_GATEWAY_API_TOKEN: ${NETH_GATEWAY_INGEST_TOKEN}
-      NETH_GW_LOCAL_API_TOKEN: ${NETH_GW_LOCAL_API_TOKEN}
+      NETH_GW_GATEWAY_API_TOKEN: ${NETH_GATEWAY_INGEST_TOKEN:-neth-local-gateway-ingest-token}
+      NETH_GW_LOCAL_API_TOKEN: ${NETH_GW_LOCAL_API_TOKEN:-neth-local-station-token}
       NETH_GW_USE_SIMULATOR: ${NETH_GW_USE_SIMULATOR:-true}
       NETH_GW_SIM_NODE_COUNT: ${NETH_GW_SIM_NODE_COUNT:-10}
     volumes:
