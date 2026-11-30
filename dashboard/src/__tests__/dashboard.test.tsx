@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { apiClient } from "../api/client";
 import { nodeMarkerColor } from "../components/LiveMapView";
 import type { NodeSummary } from "../types/api";
 
@@ -21,6 +22,9 @@ vi.mock("leaflet", () => {
       tileLayer: mkLayer,
       layerGroup: mkLayer,
       circleMarker: mkLayer,
+      marker: mkLayer,
+      polyline: mkLayer,
+      divIcon: () => ({}),
     },
   };
 });
@@ -42,6 +46,7 @@ describe("NETH React 18 Dashboard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    apiClient.setAccessToken(null);
     document.documentElement.dataset.theme = "light";
   });
 
@@ -66,7 +71,7 @@ describe("NETH React 18 Dashboard", () => {
     expect(nodeMarkerColor({ ...base, status: "sleeping" })).toBe("#64748b");
   });
 
-  it("supports OAuth2 login, OIDC button, sunlight theme, gateway buffer banner, and Ranger workflows", async () => {
+  it("supports password Sign in, OIDC button, sunlight theme, gateway buffer banner, and Ranger workflows", async () => {
     let ackCalled = false;
     let retrievalCompleted = false;
     let labelCorrected = false;
@@ -261,14 +266,15 @@ describe("NETH React 18 Dashboard", () => {
 
     render(<App />);
 
-    // Login screen with OIDC button visible
-    await waitFor(() => expect(screen.getByText(/Sign in with Google/i)).toBeInTheDocument());
+    // Login screen with minimalist copy and OIDC button visible (no OAuth2 jargon)
+    await waitFor(() => expect(screen.getByText(/Continue with Google/i)).toBeInTheDocument());
+    expect(screen.queryByText(/OAuth2/i)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: "ranger@dwc.lk" } });
     fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: "RangerField!2026" } });
-    fireEvent.click(screen.getByRole("button", { name: /Sign in with OAuth2/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sign in$/i }));
 
     // Map view + Gateway Offline Buffer warning banner (FR-BUF-03) + no Admin tab for Ranger
-    await waitFor(() => expect(screen.getByText(/GW-01 — buffer depth: 7/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/GW-01 · 7 queued/i)).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /^Admin$/i })).not.toBeInTheDocument();
     expect(screen.getByText(/elephas_maximus/i)).toBeInTheDocument();
 
@@ -277,7 +283,7 @@ describe("NETH React 18 Dashboard", () => {
     expect(document.documentElement.dataset.theme).toBe("sunlight");
 
     // 1-tap alert acknowledge
-    fireEvent.click(screen.getByRole("button", { name: /Detections & Alerts/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Detections$/i }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Acknowledge" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
     await waitFor(() => expect(ackCalled).toBe(true));
@@ -288,13 +294,13 @@ describe("NETH React 18 Dashboard", () => {
     fireEvent.click(screen.getByAltText("CAM-01 elephas_maximus"));
     await waitFor(() => expect(screen.getByLabelText("Image Inspection Modal")).toBeInTheDocument());
     fireEvent.change(screen.getByPlaceholderText("Corrected species label"), { target: { value: "leopard" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save Label Correction/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
     await waitFor(() => expect(labelCorrected).toBe(true));
 
     // Retrieval planner mark done
-    fireEvent.click(screen.getByRole("button", { name: /Retrieval Planner/i }));
-    await waitFor(() => expect(screen.getByRole("button", { name: /Mark Retrieval Done/i })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /Mark Retrieval Done/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Retrievals$/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Mark Retrieved$/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /^Mark Retrieved$/i }));
     await waitFor(() => expect(retrievalCompleted).toBe(true));
 
     // Analytics charts render cleanly
@@ -302,10 +308,10 @@ describe("NETH React 18 Dashboard", () => {
     await waitFor(() => expect(screen.getAllByTestId("chart-line")).toHaveLength(3));
     expect(screen.getByTestId("chart-bar")).toBeInTheDocument();
 
-    // Commands panel dispatches SET_HEARTBEAT
+    // Commands panel dispatches downlink command
     fireEvent.click(screen.getByRole("button", { name: /^Commands$/i }));
-    await waitFor(() => expect(screen.getByText(/Send Downlink Command/i)).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /Dispatch Downlink Packet/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: /^Send Command$/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /^Send Command$/i }));
   });
 
   it("renders Admin tab for SUPER_ADMIN and executes policy updates", async () => {
@@ -362,8 +368,26 @@ describe("NETH React 18 Dashboard", () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: /^Admin$/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /^Admin$/i }));
-    await waitFor(() => expect(screen.getByText(/User & Role Administration/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: /^Users$/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Save Policy/i }));
     await waitFor(() => expect(policySaved).toBe(true));
+  });
+
+  it("deduplicates concurrent tryRefresh calls into a single network request", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResp({
+        access_token: "jwt-deduped",
+        token_type: "bearer",
+        expires_in: 900,
+        refresh_token: "rt-deduped",
+        user: { id: "u-1", email: "ranger@dwc.lk", name: "Field Ranger", role: "RANGER", is_active: true },
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const [r1, r2] = await Promise.all([apiClient.tryRefresh(), apiClient.tryRefresh()]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(r1?.access_token).toBe("jwt-deduped");
+    expect(r2?.access_token).toBe("jwt-deduped");
   });
 });

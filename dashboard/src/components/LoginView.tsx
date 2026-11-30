@@ -3,6 +3,13 @@ import { apiClient } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import type { AuthProviders } from "../types/api";
+import { BrandMark } from "./BrandMark";
+
+const THEME_LABELS: Record<string, string> = {
+  dark: "Dark",
+  light: "Light",
+  sunlight: "Sunlight",
+};
 
 export const LoginView: React.FC = () => {
   const { login } = useAuth();
@@ -28,30 +35,70 @@ export const LoginView: React.FC = () => {
     try {
       await login(email.trim(), password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed");
+      setError(err instanceof Error ? err.message : "Invalid email or password");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="app-shell" style={{ justifyContent: "center", alignItems: "center", padding: "1.5rem" }}>
-      <div className="card" style={{ maxWidth: 440, width: "100%" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
+    <div className="auth-canvas">
+      <div className="auth-topbar">
+        <button
+          type="button"
+          className="btn"
+          aria-label="Cycle theme"
+          style={{
+            minHeight: 28,
+            padding: "0.2rem 0.6rem",
+            fontSize: "0.72rem",
+            color: "var(--muted)",
+            fontFamily: "var(--font-mono)",
+            letterSpacing: "0.06em",
+            textTransform: "uppercase",
+          }}
+          onClick={cycleTheme}
+        >
+          {THEME_LABELS[theme] ?? theme}
+        </button>
+      </div>
+
+      <div className="auth-frame">
+        <div className="auth-corners" aria-hidden="true" />
+
+        <header style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+          <BrandMark size={16} />
           <div>
-            <h1 style={{ margin: 0, fontSize: "1.35rem" }}>NETH Telemetry Hub</h1>
-            <p style={{ margin: "0.25rem 0 0", color: "var(--muted)", fontSize: "0.9rem" }}>
-              Department of Wildlife Conservation · Group 22
+            <h1
+              style={{
+                margin: 0,
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                letterSpacing: "0.14em",
+                textTransform: "uppercase",
+                lineHeight: 1.2,
+              }}
+            >
+              NETH
+            </h1>
+            <p
+              style={{
+                margin: "0.2rem 0 0",
+                color: "var(--muted)",
+                fontSize: "0.78rem",
+                letterSpacing: "0.01em",
+              }}
+            >
+              Ecological Telemetry
             </p>
           </div>
-          <button type="button" className="btn" onClick={cycleTheme}>
-            Theme: {theme}
-          </button>
-        </div>
+        </header>
 
-        <form onSubmit={handleSubmit} style={{ display: "grid", gap: "0.85rem" }}>
-          <label style={{ display: "grid", gap: "0.25rem" }}>
-            <span>Email</span>
+        <div className="auth-rule" />
+
+        <form onSubmit={handleSubmit} style={{ display: "grid", gap: "1rem" }}>
+          <label style={{ display: "grid", gap: "0.35rem" }}>
+            <span className="hud-label">Email</span>
             <input
               className="input"
               type="email"
@@ -59,11 +106,11 @@ export const LoginView: React.FC = () => {
               autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="ranger@dwc.lk"
+              placeholder="operator@dwc.lk"
             />
           </label>
-          <label style={{ display: "grid", gap: "0.25rem" }}>
-            <span>Password</span>
+          <label style={{ display: "grid", gap: "0.35rem" }}>
+            <span className="hud-label">Password</span>
             <input
               className="input"
               type="password"
@@ -71,30 +118,41 @@ export const LoginView: React.FC = () => {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••••"
             />
           </label>
+
           {error && (
-            <div role="alert" className="badge badge-danger" style={{ borderRadius: 6, padding: "0.5rem" }}>
+            <div role="alert" className="auth-error">
               {error}
             </div>
           )}
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? "Signing in..." : "Sign in with OAuth2"}
+
+          <button
+            type="submit"
+            className="btn btn-primary"
+            style={{ width: "100%", minHeight: 38, marginTop: "0.2rem" }}
+            disabled={submitting}
+          >
+            {submitting ? "Signing in…" : "Sign in"}
           </button>
         </form>
 
         {providers.oidc_enabled && (
-          <div style={{ marginTop: "1rem", borderTop: "1px solid var(--border)", paddingTop: "1rem" }}>
+          <>
+            <div className="auth-divider">OR</div>
             <a
               href="/api/v1/auth/oidc/authorize"
               className="btn"
-              style={{ display: "block", textAlign: "center", textDecoration: "none" }}
+              style={{ width: "100%", minHeight: 36, textDecoration: "none" }}
             >
-              Sign in with {providers.oidc_provider_name} (OIDC SSO)
+              Continue with {providers.oidc_provider_name}
             </a>
-          </div>
+          </>
         )}
       </div>
+
+      <footer className="auth-footer">DWC · FIELD TELEMETRY</footer>
     </div>
   );
 };

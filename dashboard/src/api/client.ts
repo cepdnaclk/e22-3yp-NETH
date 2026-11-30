@@ -22,6 +22,7 @@ import type {
 class NethApiClient {
   private accessToken: string | null = null;
   private onUnauthorized?: () => void;
+  private refreshInFlight: Promise<TokenResponse | null> | null = null;
 
   setAccessToken(token: string | null): void {
     this.accessToken = token;
@@ -104,18 +105,26 @@ class NethApiClient {
   }
 
   async tryRefresh(): Promise<TokenResponse | null> {
-    try {
-      const resp = await fetch("/api/v1/auth/refresh", {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!resp.ok) return null;
-      const data = (await resp.json()) as TokenResponse;
-      this.accessToken = data.access_token;
-      return data;
-    } catch {
-      return null;
+    if (this.refreshInFlight) {
+      return this.refreshInFlight;
     }
+    this.refreshInFlight = (async () => {
+      try {
+        const resp = await fetch("/api/v1/auth/refresh", {
+          method: "POST",
+          credentials: "include",
+        });
+        if (!resp.ok) return null;
+        const data = (await resp.json()) as TokenResponse;
+        this.accessToken = data.access_token;
+        return data;
+      } catch {
+        return null;
+      } finally {
+        this.refreshInFlight = null;
+      }
+    })();
+    return this.refreshInFlight;
   }
 
   async logout(): Promise<void> {

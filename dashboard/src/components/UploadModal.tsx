@@ -44,18 +44,20 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onClose, onUploaded })
   const needsConfirm = result?.results.filter((r) => r.status === "needs_confirmation") ?? [];
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Bulk SD/USB Image Upload">
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Upload Retrieved Photos">
       <div className="modal-card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ margin: 0 }}>Bulk SD / USB-C Image Ingestion</h2>
+          <h2 className="section-title">Upload Photos</h2>
           <button type="button" className="btn" onClick={onClose}>
             Close
           </button>
         </div>
 
         <form onSubmit={handleUpload} style={{ display: "grid", gap: "0.75rem", marginTop: "1rem" }}>
-          <label style={{ display: "grid", gap: "0.25rem" }}>
-            <span>Select Images (JPEG, PNG, WEBP — max 15 MB each)</span>
+          <label style={{ display: "grid", gap: "0.3rem" }}>
+            <span style={{ fontSize: "0.82rem", color: "var(--muted)" }}>
+              Photos (JPEG, PNG, WEBP · max 15 MB)
+            </span>
             <input
               type="file"
               multiple
@@ -63,25 +65,27 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onClose, onUploaded })
               onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
             />
           </label>
-          <label style={{ display: "grid", gap: "0.25rem" }}>
-            <span>Default Node ID (used when EXIF lacks node metadata)</span>
+          <label style={{ display: "grid", gap: "0.3rem" }}>
+            <span style={{ fontSize: "0.82rem", color: "var(--muted)" }}>
+              Default Node ID
+            </span>
             <input
               className="input"
               value={defaultNodeId}
               onChange={(e) => setDefaultNodeId(e.target.value)}
-              placeholder="e.g. CAM-01"
+              placeholder="CAM-01"
             />
           </label>
 
           {needsConfirm.length > 0 && (
-            <div className="card" style={{ background: "var(--surface-alt)" }}>
-              <strong>Ranger Confirmation Needed (FR-IMG-02)</strong>
-              <p style={{ margin: "0.25rem 0 0.5rem", fontSize: "0.88rem" }}>
-                Specify node ID above and confirm capture timestamp for files lacking EXIF metadata:
+            <div className="telemetry-cell" style={{ display: "grid", gap: "0.5rem" }}>
+              <strong style={{ fontSize: "0.85rem" }}>Confirm Capture Time</strong>
+              <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--muted)" }}>
+                Enter the node ID above and confirm capture time for files missing EXIF metadata:
               </p>
               {needsConfirm.map((item) => (
-                <div key={item.filename} style={{ display: "flex", gap: "0.5rem", alignItems: "center", marginBottom: "0.4rem" }}>
-                  <span style={{ flex: 1 }}>{item.filename}</span>
+                <div key={item.filename} style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                  <span className="mono" style={{ flex: 1, fontSize: "0.8rem" }}>{item.filename}</span>
                   <input
                     className="input"
                     type="datetime-local"
@@ -101,14 +105,14 @@ export const UploadModal: React.FC<UploadModalProps> = ({ onClose, onUploaded })
 
           {error && <div className="badge badge-danger">{error}</div>}
           {result && (
-            <div className="badge badge-info">
+            <div className="badge badge-info mono">
               Ingested: {result.ingested} · Duplicates: {result.duplicates} · Needs confirmation:{" "}
               {result.needs_confirmation} · Rejected: {result.rejected}
             </div>
           )}
 
           <button type="submit" className="btn btn-primary" disabled={uploading || files.length === 0}>
-            {uploading ? "Uploading & Joining Context..." : "Upload Selected Images"}
+            {uploading ? "Uploading..." : "Upload"}
           </button>
         </form>
       </div>

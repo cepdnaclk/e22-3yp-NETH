@@ -38,6 +38,7 @@ const AuthorizedImage: React.FC<{
           justifyContent: "center",
           background: "var(--surface-alt)",
           color: "var(--muted)",
+          fontSize: "0.8rem",
         }}
       >
         Loading...
@@ -47,13 +48,13 @@ const AuthorizedImage: React.FC<{
   return <img src={blobUrl} alt={alt} style={style} />;
 };
 
-export const GalleryView: React.FC = () => {
+export const GalleryView: React.FC<{ initialNodeId?: string }> = ({ initialNodeId }) => {
   const [items, setItems] = useState<ImageItem[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const limit = 12;
 
-  const [nodeFilter, setNodeFilter] = useState("");
+  const [nodeFilter, setNodeFilter] = useState(initialNodeId ?? "");
   const [speciesFilter, setSpeciesFilter] = useState("");
   const [latFilter, setLatFilter] = useState("");
   const [lngFilter, setLngFilter] = useState("");
@@ -68,6 +69,13 @@ export const GalleryView: React.FC = () => {
   const [overrideLabel, setOverrideLabel] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [showUpload, setShowUpload] = useState(false);
+
+  useEffect(() => {
+    if (initialNodeId !== undefined) {
+      setOffset(0);
+      setNodeFilter(initialNodeId);
+    }
+  }, [initialNodeId]);
 
   const loadGallery = useCallback(async () => {
     const [res, cats] = await Promise.all([
@@ -131,16 +139,16 @@ export const GalleryView: React.FC = () => {
   };
 
   return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      <section className="card" style={{ display: "grid", gap: "0.75rem" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "0.5rem" }}>
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Retrieved Image Gallery</h2>
+    <div style={{ display: "grid", gap: "0.75rem" }}>
+      <section className="card" style={{ display: "grid", gap: "0.65rem" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+          <h2 className="section-title">Gallery</h2>
           <button type="button" className="btn btn-primary" onClick={() => setShowUpload(true)}>
-            Bulk Upload (SD / USB-C)
+            Upload Photos
           </button>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
           <input
             className="input"
             placeholder="Node ID"
@@ -149,27 +157,27 @@ export const GalleryView: React.FC = () => {
           />
           <input
             className="input"
-            placeholder="Species label"
+            placeholder="Species"
             value={speciesFilter}
             onChange={(e) => { setOffset(0); setSpeciesFilter(e.target.value); }}
           />
           <input
             className="input"
-            style={{ width: 105 }}
+            style={{ width: 98 }}
             placeholder="Lat"
             value={latFilter}
             onChange={(e) => { setOffset(0); setLatFilter(e.target.value); }}
           />
           <input
             className="input"
-            style={{ width: 105 }}
+            style={{ width: 98 }}
             placeholder="Lng"
             value={lngFilter}
             onChange={(e) => { setOffset(0); setLngFilter(e.target.value); }}
           />
           <input
             className="input"
-            style={{ width: 105 }}
+            style={{ width: 98 }}
             placeholder="Radius km"
             value={radiusKm}
             onChange={(e) => { setOffset(0); setRadiusKm(e.target.value); }}
@@ -188,7 +196,7 @@ export const GalleryView: React.FC = () => {
             value={endDate}
             onChange={(e) => { setOffset(0); setEndDate(e.target.value); }}
           />
-          <label style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.82rem" }}>
             <input
               type="checkbox"
               checked={starredOnly}
@@ -198,57 +206,64 @@ export const GalleryView: React.FC = () => {
           </label>
         </div>
 
-        <form onSubmit={handleStarCategory} style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
-          <span style={{ fontSize: "0.88rem", color: "var(--muted)" }}>Pinned Categories (FR-STO-05):</span>
+        <form onSubmit={handleStarCategory} style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", alignItems: "center" }}>
+          <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>Pinned species:</span>
           {starredCats.map((c) => (
             <button
               key={c.label}
               type="button"
               className="btn"
               onClick={() => void apiClient.unstarCategory(c.label).then(loadGallery)}
-              title="Click to unpin category"
+              title="Unpin species"
             >
               ★ {c.label} ×
             </button>
           ))}
           <input
             className="input"
-            placeholder="Pin species category..."
+            placeholder="Pin species..."
             value={newStarCat}
             onChange={(e) => setNewStarCat(e.target.value)}
           />
           <button type="submit" className="btn">
-            Pin Category
+            Pin
           </button>
         </form>
       </section>
 
       <div className="grid-3">
         {items.map((img) => (
-          <article key={img.id} className="card" style={{ display: "grid", gap: "0.5rem" }}>
-            <div style={{ cursor: "pointer" }} onClick={() => { setSelected(img); setOverrideLabel(img.classification?.label ?? ""); }}>
+          <article key={img.id} className="card" style={{ display: "grid", gap: "0.45rem" }}>
+            <div
+              style={{ cursor: "pointer", background: "var(--bg)", borderRadius: 3, overflow: "hidden" }}
+              onClick={() => { setSelected(img); setOverrideLabel(img.classification?.label ?? ""); }}
+            >
               <AuthorizedImage
                 src={img.thumbnail_url}
                 alt={`${img.node_id} ${img.classification?.label ?? "capture"}`}
-                style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 6 }}
+                style={{ width: "100%", height: 180, objectFit: "cover", display: "block" }}
               />
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>{img.classification?.label ?? "unclassified"}</strong>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                <strong>{img.classification?.label ?? "Unclassified"}</strong>
+                <span className="badge badge-info">{img.tier}</span>
+              </div>
               <button
                 type="button"
                 className="btn"
+                style={{ minHeight: 26, padding: "0.15rem 0.5rem" }}
                 aria-label={img.starred ? "Unstar image" : "Star image"}
                 onClick={() => void toggleStar(img)}
               >
                 {img.starred ? "★ Starred" : "☆ Star"}
               </button>
             </div>
-            <div style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
+            <div className="mono" style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
               {img.node_id} · {new Date(img.captured_at).toLocaleString()}
             </div>
-            <div style={{ fontSize: "0.85rem" }}>
-              Conf: {((img.classification?.confidence ?? 0) * 100).toFixed(0)}% · Tier: {img.tier}
+            <div className="mono" style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
+              {((img.classification?.confidence ?? 0) * 100).toFixed(0)}% conf
               {img.context.temp_c !== null ? ` · ${img.context.temp_c}°C` : ""}
               {img.context.battery_pct !== null ? ` · ${img.context.battery_pct}% bat` : ""}
             </div>
@@ -262,10 +277,10 @@ export const GalleryView: React.FC = () => {
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span>
-          Showing {items.length} of {total} images
+        <span className="mono" style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+          Showing {items.length} of {total} photos
         </span>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
+        <div style={{ display: "flex", gap: "0.45rem" }}>
           <button
             type="button"
             className="btn"
@@ -289,8 +304,8 @@ export const GalleryView: React.FC = () => {
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Image Inspection Modal">
           <div className="modal-card" style={{ display: "grid", gap: "0.75rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h3 style={{ margin: 0 }}>
-                {selected.node_id} — {selected.classification?.label ?? "unclassified"}
+              <h3 className="section-title">
+                <span className="mono">{selected.node_id}</span> · {selected.classification?.label ?? "Unclassified"}
               </h3>
               <button type="button" className="btn" onClick={() => setSelected(null)}>
                 Close
@@ -300,27 +315,26 @@ export const GalleryView: React.FC = () => {
             <AuthorizedImage
               src={selected.original_url}
               alt={`Full resolution ${selected.id}`}
-              style={{ width: "100%", maxHeight: 420, objectFit: "contain", borderRadius: 6 }}
+              style={{ width: "100%", maxHeight: 420, objectFit: "contain", borderRadius: 3, background: "var(--bg)" }}
             />
 
-            <div style={{ fontSize: "0.9rem", background: "var(--surface-alt)", padding: "0.65rem", borderRadius: 6 }}>
+            <div className="telemetry-cell mono" style={{ fontSize: "0.8rem", display: "grid", gap: "0.2rem" }}>
               <div>Captured: {new Date(selected.captured_at).toLocaleString()}</div>
               <div>
-                Edge Label: <strong>{selected.classification?.edge_label ?? "none"}</strong> (
+                Edge model: {selected.classification?.edge_label ?? "none"} (
                 {((selected.classification?.edge_confidence ?? 0) * 100).toFixed(1)}%) · Source:{" "}
-                {selected.classification?.source}
+                {selected.classification?.source ?? "edge"}
               </div>
               <div>
-                Context: Battery {selected.context.battery_pct ?? "—"}% · Temp{" "}
-                {selected.context.temp_c ?? "—"}°C · Humidity{" "}
-                {selected.context.humidity_pct ?? "—"}% · GPS{" "}
+                Telemetry: {selected.context.battery_pct ?? "—"}% bat ·{" "}
+                {selected.context.temp_c ?? "—"}°C · {selected.context.humidity_pct ?? "—"}% RH ·{" "}
                 {selected.context.lat?.toFixed(4) ?? "—"}, {selected.context.lng?.toFixed(4) ?? "—"}
               </div>
             </div>
 
             <form onSubmit={handleCorrection} style={{ display: "grid", gap: "0.5rem" }}>
-              <strong>Correct / Override Label (Logged for Audit, FR-IMG-07)</strong>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+              <strong style={{ fontSize: "0.85rem" }}>Override classification</strong>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
                 <input
                   className="input"
                   placeholder="Corrected species label"
@@ -330,12 +344,12 @@ export const GalleryView: React.FC = () => {
                 />
                 <input
                   className="input"
-                  placeholder="Correction reason (optional)"
+                  placeholder="Reason (optional)"
                   value={overrideReason}
                   onChange={(e) => setOverrideReason(e.target.value)}
                 />
                 <button type="submit" className="btn btn-primary">
-                  Save Label Correction
+                  Save
                 </button>
               </div>
             </form>

@@ -61,17 +61,17 @@ export const AdminView: React.FC = () => {
   };
 
   return (
-    <div style={{ display: "grid", gap: "1rem" }}>
+    <div style={{ display: "grid", gap: "0.75rem" }}>
       {statusMsg && <div className="badge badge-ok">{statusMsg}</div>}
 
       <div className="grid-2">
-        <section className="card">
-          <h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>User & Role Administration (FR-ADM-01)</h2>
-          <form onSubmit={handleCreateUser} style={{ display: "grid", gap: "0.5rem", marginBottom: "1rem" }}>
+        <section className="card" style={{ alignContent: "start" }}>
+          <h2 className="section-title" style={{ marginBottom: "0.75rem" }}>Users</h2>
+          <form onSubmit={handleCreateUser} style={{ display: "grid", gap: "0.45rem", marginBottom: "0.9rem" }}>
             <input
               className="input"
               type="email"
-              placeholder="User email"
+              placeholder="Email"
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               required
@@ -87,19 +87,19 @@ export const AdminView: React.FC = () => {
               className="input"
               type="password"
               minLength={10}
-              placeholder="Initial password (min 10 chars)"
+              placeholder="Password (min 10 chars)"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               required
             />
-            <div style={{ display: "flex", gap: "0.5rem" }}>
+            <div style={{ display: "flex", gap: "0.45rem" }}>
               <select
                 className="select"
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value as Role)}
               >
-                <option value="RANGER">RANGER</option>
-                <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                <option value="RANGER">Ranger</option>
+                <option value="SUPER_ADMIN">Admin</option>
               </select>
               <button type="submit" className="btn btn-primary">
                 Create User
@@ -113,14 +113,14 @@ export const AdminView: React.FC = () => {
                 <th>Email</th>
                 <th>Role</th>
                 <th>Status</th>
-                <th>Toggle</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
               {users.map((u) => (
                 <tr key={u.id}>
                   <td>{u.email}</td>
-                  <td>{u.role}</td>
+                  <td>{u.role === "SUPER_ADMIN" ? "Admin" : "Ranger"}</td>
                   <td>{u.is_active ? "Active" : "Disabled"}</td>
                   <td>
                     <button
@@ -141,14 +141,14 @@ export const AdminView: React.FC = () => {
           </table>
         </section>
 
-        <section className="card">
-          <h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>Storage & Alert Policy (FR-ADM-02)</h2>
+        <section className="card" style={{ alignContent: "start" }}>
+          <h2 className="section-title" style={{ marginBottom: "0.75rem" }}>Policies</h2>
           {config && (
             <form onSubmit={handleSaveConfig} style={{ display: "grid", gap: "0.55rem" }}>
-              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span>Warm Cache Max (MB)</span>
+              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                <span style={{ fontSize: "0.84rem" }}>Warm Cache Max (MB)</span>
                 <input
-                  className="input"
+                  className="input mono"
                   type="number"
                   value={config.warm_cache_max_mb}
                   onChange={(e) =>
@@ -156,10 +156,10 @@ export const AdminView: React.FC = () => {
                   }
                 />
               </label>
-              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span>Warm Cache TTL (days)</span>
+              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                <span style={{ fontSize: "0.84rem" }}>Warm Cache TTL (days)</span>
                 <input
-                  className="input"
+                  className="input mono"
                   type="number"
                   value={config.warm_cache_ttl_days}
                   onChange={(e) =>
@@ -167,10 +167,10 @@ export const AdminView: React.FC = () => {
                   }
                 />
               </label>
-              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span>Archive After (days)</span>
+              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                <span style={{ fontSize: "0.84rem" }}>Archive After (days)</span>
                 <input
-                  className="input"
+                  className="input mono"
                   type="number"
                   value={config.archive_after_days}
                   onChange={(e) =>
@@ -178,10 +178,10 @@ export const AdminView: React.FC = () => {
                   }
                 />
               </label>
-              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span>Heartbeat Cadence (sec)</span>
+              <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                <span style={{ fontSize: "0.84rem" }}>Heartbeat Cadence (sec)</span>
                 <input
-                  className="input"
+                  className="input mono"
                   type="number"
                   value={config.heartbeat_cadence_sec}
                   onChange={(e) =>
@@ -189,7 +189,7 @@ export const AdminView: React.FC = () => {
                   }
                 />
               </label>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.5rem" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", marginTop: "0.35rem" }}>
                 <button type="submit" className="btn btn-primary">
                   Save Policy
                 </button>
@@ -199,13 +199,13 @@ export const AdminView: React.FC = () => {
                   onClick={() =>
                     void apiClient.runEviction().then((r) => {
                       setStatusMsg(
-                        `Evicted age=${r.evicted_age}, cap=${r.evicted_capacity}`
+                        `Evicted ${r.evicted_age} expired, ${r.evicted_capacity} over limit`
                       );
                       return loadAll();
                     })
                   }
                 >
-                  Run Cache Eviction
+                  Evict Cache
                 </button>
                 <button
                   type="button"
@@ -217,7 +217,7 @@ export const AdminView: React.FC = () => {
                     })
                   }
                 >
-                  Archive Cold Data
+                  Archive Cold Storage
                 </button>
               </div>
             </form>
@@ -226,37 +226,55 @@ export const AdminView: React.FC = () => {
       </div>
 
       <div className="grid-2">
-        <section className="card">
-          <h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>System & Storage Health (FR-ADM-03)</h2>
+        <section className="card" style={{ alignContent: "start" }}>
+          <h2 className="section-title" style={{ marginBottom: "0.75rem" }}>System Health</h2>
           {health && (
-            <div style={{ display: "grid", gap: "0.5rem" }}>
-              <div>
-                Warm Cache: {health.storage.warm_cache.items} items (
-                {(health.storage.warm_cache.total_bytes / 1024).toFixed(1)} KB)
+            <div style={{ display: "grid", gap: "0.65rem" }}>
+              <div className="telemetry-grid-3">
+                <div className="telemetry-cell">
+                  <div className="hud-label">Warm Cache</div>
+                  <div className="mono" style={{ fontWeight: 600, marginTop: "0.2rem" }}>
+                    {health.storage.warm_cache.items} items
+                  </div>
+                  <div className="mono" style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
+                    {(health.storage.warm_cache.total_bytes / 1024).toFixed(1)} KB
+                  </div>
+                </div>
+                <div className="telemetry-cell">
+                  <div className="hud-label">Originals</div>
+                  <div className="mono" style={{ fontWeight: 600, marginTop: "0.2rem" }}>
+                    {health.storage.originals_bucket.items} objects
+                  </div>
+                  <div className="mono" style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
+                    {(health.storage.originals_bucket.total_bytes / 1024).toFixed(1)} KB
+                  </div>
+                </div>
+                <div className="telemetry-cell">
+                  <div className="hud-label">Archive</div>
+                  <div className="mono" style={{ fontWeight: 600, marginTop: "0.2rem" }}>
+                    {health.storage.archive_bucket.items} objects
+                  </div>
+                  <div className="mono" style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
+                    {(health.storage.archive_bucket.total_bytes / 1024).toFixed(1)} KB
+                  </div>
+                </div>
               </div>
-              <div>
-                Originals Bucket ({health.storage.originals_bucket.name}):{" "}
-                {health.storage.originals_bucket.items} objects (
-                {(health.storage.originals_bucket.total_bytes / 1024).toFixed(1)} KB)
-              </div>
-              <div>
-                Archive Bucket ({health.storage.archive_bucket.name}):{" "}
-                {health.storage.archive_bucket.items} objects (
-                {(health.storage.archive_bucket.total_bytes / 1024).toFixed(1)} KB)
-              </div>
+
               {health.gateways.map((g) => (
-                <div key={g.gateway_id} style={{ padding: "0.5rem", background: "var(--surface-alt)", borderRadius: 6 }}>
-                  <strong>{g.gateway_id}</strong> · Buffer Depth: {g.buffer_depth} · Lag:{" "}
-                  {g.broker_lag_ms}ms · SF{g.spreading_factor ?? "?"} {g.band_mhz ?? "?"} MHz ·
-                  RSSI {g.rssi_dbm ?? "?"} dBm / SNR {g.snr_db ?? "?"} dB
+                <div key={g.gateway_id} className="telemetry-cell mono" style={{ fontSize: "0.78rem" }}>
+                  <strong>{g.gateway_id}</strong> · Queue: {g.buffer_depth} · Lag: {g.broker_lag_ms} ms ·
+                  SF{g.spreading_factor ?? "?"} · {g.band_mhz ?? "?"} MHz · RSSI {g.rssi_dbm ?? "?"} dBm ·
+                  SNR {g.snr_db ?? "?"} dB
                 </div>
               ))}
             </div>
           )}
         </section>
 
-        <section className="card">
-          <h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>Quarantined Messages ({quarantine.length})</h2>
+        <section className="card" style={{ alignContent: "start" }}>
+          <h2 className="section-title" style={{ marginBottom: "0.75rem" }}>
+            Quarantine ({quarantine.length})
+          </h2>
           <table className="table">
             <thead>
               <tr>
@@ -268,11 +286,20 @@ export const AdminView: React.FC = () => {
             <tbody>
               {quarantine.slice(0, 10).map((q) => (
                 <tr key={q.id}>
-                  <td>{q.gateway_id}</td>
+                  <td className="mono">{q.gateway_id}</td>
                   <td>{q.error_reason}</td>
-                  <td>{new Date(q.received_at).toLocaleString()}</td>
+                  <td className="mono" style={{ fontSize: "0.77rem", color: "var(--muted)" }}>
+                    {new Date(q.received_at).toLocaleString()}
+                  </td>
                 </tr>
               ))}
+              {quarantine.length === 0 && (
+                <tr>
+                  <td colSpan={3} style={{ color: "var(--muted)" }}>
+                    No quarantined packets.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </section>

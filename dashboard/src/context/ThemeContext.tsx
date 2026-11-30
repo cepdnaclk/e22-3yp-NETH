@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 
-export type ThemeMode = "light" | "dark" | "sunlight";
+export type ThemeMode = "dark" | "light" | "sunlight";
 
 interface ThemeContextValue {
   theme: ThemeMode;
@@ -9,12 +9,12 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
-const ORDER: ThemeMode[] = ["light", "dark", "sunlight"];
+const ORDER: ThemeMode[] = ["dark", "light", "sunlight"];
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem("neth_theme");
-    return saved === "dark" || saved === "sunlight" ? saved : "light";
+    return saved === "light" || saved === "sunlight" || saved === "dark" ? saved : "dark";
   });
 
   useEffect(() => {

@@ -5,18 +5,25 @@ import type { CommandItem, CommandSpec, NodeSummary } from "../types/api";
 
 interface CommandsPanelProps {
   nodes: NodeSummary[];
+  initialNodeId?: string;
 }
 
-export const CommandsPanel: React.FC<CommandsPanelProps> = ({ nodes }) => {
+export const CommandsPanel: React.FC<CommandsPanelProps> = ({ nodes, initialNodeId }) => {
   const { lastEvent } = useAuth();
   const [specs, setSpecs] = useState<CommandSpec[]>([]);
   const [commands, setCommands] = useState<CommandItem[]>([]);
-  const [nodeId, setNodeId] = useState(nodes[0]?.node_id ?? "");
+  const [nodeId, setNodeId] = useState(initialNodeId ?? nodes[0]?.node_id ?? "");
   const [cmdType, setCmdType] = useState("QUERY_STATUS");
   const [intervalSec, setIntervalSec] = useState("900");
   const [paramHex, setParamHex] = useState("");
   const [gatewayId, setGatewayId] = useState("GW-01");
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialNodeId) {
+      setNodeId(initialNodeId);
+    }
+  }, [initialNodeId]);
 
   useEffect(() => {
     if (!nodeId && nodes.length > 0) setNodeId(nodes[0].node_id);
@@ -65,11 +72,11 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ nodes }) => {
 
   return (
     <div className="grid-2">
-      <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>Send Downlink Command (FR-CMD-01..03)</h2>
+      <section className="card" style={{ alignContent: "start" }}>
+        <h2 className="section-title" style={{ marginBottom: "0.75rem" }}>Send Command</h2>
         <form onSubmit={handleDispatch} style={{ display: "grid", gap: "0.75rem" }}>
           <label style={{ display: "grid", gap: "0.25rem" }}>
-            <span>Target Node</span>
+            <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>Node</span>
             <select
               className="select"
               value={nodeId}
@@ -84,7 +91,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ nodes }) => {
             </select>
           </label>
           <label style={{ display: "grid", gap: "0.25rem" }}>
-            <span>Command</span>
+            <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>Command</span>
             <select
               className="select"
               value={cmdType}
@@ -107,9 +114,11 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ nodes }) => {
           </label>
           {cmdType === "SET_HEARTBEAT" && (
             <label style={{ display: "grid", gap: "0.25rem" }}>
-              <span>Heartbeat Interval (seconds, 60–86400)</span>
+              <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                Interval (seconds, 60–86400)
+              </span>
               <input
-                className="input"
+                className="input mono"
                 type="number"
                 min={60}
                 max={86400}
@@ -120,32 +129,32 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ nodes }) => {
           )}
           {cmdType === "EXT_CUSTOM" && (
             <label style={{ display: "grid", gap: "0.25rem" }}>
-              <span>Custom Payload Hex</span>
+              <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>Payload (hex)</span>
               <input
-                className="input"
+                className="input mono"
                 value={paramHex}
                 onChange={(e) => setParamHex(e.target.value)}
-                placeholder="e.g. 01ff"
+                placeholder="01ff"
               />
             </label>
           )}
           <label style={{ display: "grid", gap: "0.25rem" }}>
-            <span>Gateway</span>
+            <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>Gateway</span>
             <input
-              className="input"
+              className="input mono"
               value={gatewayId}
               onChange={(e) => setGatewayId(e.target.value)}
             />
           </label>
           {error && <div className="badge badge-danger">{error}</div>}
           <button type="submit" className="btn btn-primary" disabled={!nodeId}>
-            Dispatch Downlink Packet
+            Send Command
           </button>
         </form>
       </section>
 
-      <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>Downlink Ledger</h2>
+      <section className="card" style={{ alignContent: "start" }}>
+        <h2 className="section-title" style={{ marginBottom: "0.75rem" }}>Command Log</h2>
         <table className="table">
           <thead>
             <tr>
@@ -159,9 +168,9 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ nodes }) => {
           <tbody>
             {commands.map((c) => (
               <tr key={c.id}>
-                <td>{c.node_id}</td>
-                <td>{c.type}</td>
-                <td>#{c.cmd_seq}</td>
+                <td className="mono">{c.node_id}</td>
+                <td className="mono">{c.type}</td>
+                <td className="mono">#{c.cmd_seq}</td>
                 <td>
                   <span
                     className={`badge ${
@@ -175,9 +184,16 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ nodes }) => {
                     {c.status}
                   </span>
                 </td>
-                <td>{c.hops ?? "—"}</td>
+                <td className="mono">{c.hops ?? "—"}</td>
               </tr>
             ))}
+            {commands.length === 0 && (
+              <tr>
+                <td colSpan={5} style={{ color: "var(--muted)" }}>
+                  No commands sent yet.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </section>

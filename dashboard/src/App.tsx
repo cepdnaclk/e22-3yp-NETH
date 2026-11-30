@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { apiClient } from "./api/client";
 import { AdminView } from "./components/AdminView";
 import { AnalyticsView } from "./components/AnalyticsView";
+import { CommandPalette } from "./components/CommandPalette";
 import { CommandsPanel } from "./components/CommandsPanel";
 import { DetectionsAlertsView } from "./components/DetectionsAlertsView";
 import { GalleryView } from "./components/GalleryView";
@@ -11,14 +12,18 @@ import { LoginView } from "./components/LoginView";
 import { RetrievalPlannerView } from "./components/RetrievalPlannerView";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
-import type { GatewayStatusItem, NodeSummary } from "./types/api";
+import type { AlertItem, GatewayStatusItem, NodeSummary } from "./types/api";
 
 const AuthenticatedShell: React.FC = () => {
   const { user, loading, lastEvent } = useAuth();
   const [activeTab, setActiveTab] = useState<NavTab>("map");
   const [nodes, setNodes] = useState<NodeSummary[]>([]);
   const [gateways, setGateways] = useState<GatewayStatusItem[]>([]);
-  const [unackCount, setUnackCount] = useState(0);
+  const [openAlerts, setOpenAlerts] = useState<AlertItem[]>([]);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
+  const [galleryNodeFilter, setGalleryNodeFilter] = useState<string | undefined>(undefined);
+  const [commandNodeTarget, setCommandNodeTarget] = useState<string | undefined>(undefined);
 
   const refreshCore = useCallback(async () => {
     if (!user) return;
@@ -29,7 +34,7 @@ const AuthenticatedShell: React.FC = () => {
     ]);
     setNodes(n);
     setGateways(g);
-    setUnackCount(alerts.length);
+    setOpenAlerts(alerts);
   }, [user]);
 
   useEffect(() => {
@@ -43,10 +48,20 @@ const AuthenticatedShell: React.FC = () => {
     }
   }, [lastEvent, refreshCore]);
 
+  const handleAckFromCop = useCallback(
+    async (alertId: number) => {
+      await apiClient.acknowledgeAlert(alertId);
+      await refreshCore();
+    },
+    [refreshCore]
+  );
+
   if (loading) {
     return (
-      <div className="app-shell" style={{ justifyContent: "center", alignItems: "center" }}>
-        Loading NETH Dashboard...
+      <div className="auth-canvas">
+        <span className="mono" style={{ color: "var(--muted)", fontSize: "0.78rem", letterSpacing: "0.1em", textTransform: "uppercase" }}>
+          NETH · Initializing…
+        </span>
       </div>
     );
   }
@@ -58,16 +73,50 @@ const AuthenticatedShell: React.FC = () => {
     <Layout
       activeTab={activeTab}
       onSelectTab={setActiveTab}
+      onOpenPalette={() => setPaletteOpen(true)}
+      nodes={nodes}
       gateways={gateways}
-      unackAlertCount={unackCount}
+      unackAlertCount={openAlerts.length}
     >
-      {activeTab === "map" && <LiveMapView nodes={nodes} onRefreshNodes={refreshCore} />}
+      {activeTab === "map" && (
+        <LiveMapView
+          nodes={nodes}
+          gateways={gateways}
+          openAlerts={openAlerts}
+          focusedNodeId={focusedNodeId}
+          onSelectFocusNode={setFocusedNodeId}
+          onRefreshNodes={refreshCore}
+          onInspectNodeImages={(nid) => {
+            setGalleryNodeFilter(nid);
+            setActiveTab("gallery");
+          }}
+          onTaskNode={(nid) => {
+            setCommandNodeTarget(nid);
+            setActiveTab("commands");
+          }}
+          onAckAlert={handleAckFromCop}
+        />
+      )}
       {activeTab === "detections" && <DetectionsAlertsView onAlertsChanged={refreshCore} />}
-      {activeTab === "gallery" && <GalleryView />}
+      {activeTab === "gallery" && <GalleryView initialNodeId={galleryNodeFilter} />}
       {activeTab === "analytics" && <AnalyticsView nodes={nodes} />}
       {activeTab === "planner" && <RetrievalPlannerView />}
-      {activeTab === "commands" && <CommandsPanel nodes={nodes} />}
+      {activeTab === "commands" && (
+        <CommandsPanel nodes={nodes} initialNodeId={commandNodeTarget} />
+      )}
       {activeTab === "admin" && user.role === "SUPER_ADMIN" && <AdminView />}
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        nodes={nodes}
+        canAccessAdmin={user.role === "SUPER_ADMIN"}
+        onSelectTab={setActiveTab}
+        onSelectNode={(nid) => {
+          setFocusedNodeId(nid);
+          setActiveTab("map");
+        }}
+      />
     </Layout>
   );
 };

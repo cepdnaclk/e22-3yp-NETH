@@ -12,16 +12,23 @@ export const DetectionsAlertsView: React.FC<DetectionsAlertsViewProps> = ({ onAl
   const [detections, setDetections] = useState<DetectionItem[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [filterAck, setFilterAck] = useState<"all" | "open" | "ack">("all");
+  const [speciesFilter, setSpeciesFilter] = useState("");
+  const [nodeFilter, setNodeFilter] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [busyAll, setBusyAll] = useState(false);
 
   const loadData = useCallback(async () => {
     const [d, a] = await Promise.all([
-      apiClient.listDetections({ limit: 50 }),
+      apiClient.listDetections({
+        limit: 50,
+        species: speciesFilter.trim() || undefined,
+        node_id: nodeFilter.trim() || undefined,
+      }),
       apiClient.listAlerts(filterAck === "all" ? undefined : filterAck === "ack"),
     ]);
     setDetections(d);
     setAlerts(a);
-  }, [filterAck]);
+  }, [filterAck, speciesFilter, nodeFilter]);
 
   useEffect(() => {
     void loadData();
@@ -46,36 +53,86 @@ export const DetectionsAlertsView: React.FC<DetectionsAlertsViewProps> = ({ onAl
     }
   };
 
+  const unackAlerts = alerts.filter((a) => !a.ack_at);
+
+  const acknowledgeAll = async () => {
+    if (unackAlerts.length === 0) return;
+    setBusyAll(true);
+    try {
+      await Promise.all(unackAlerts.map((a) => apiClient.acknowledgeAlert(a.id)));
+      await loadData();
+      onAlertsChanged();
+    } finally {
+      setBusyAll(false);
+    }
+  };
+
   return (
     <div className="grid-2">
-      <section className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Live Detection Feed</h2>
-          <button type="button" className="btn" onClick={() => void loadData()}>
-            Refresh
-          </button>
+      <section className="card" style={{ display: "grid", gap: "0.75rem", alignContent: "start" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+          <h2 className="section-title">Detections</h2>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+            <input
+              className="input"
+              style={{ width: 130 }}
+              placeholder="Species"
+              aria-label="Filter detections by species"
+              value={speciesFilter}
+              onChange={(e) => setSpeciesFilter(e.target.value)}
+            />
+            <input
+              className="input"
+              style={{ width: 115 }}
+              placeholder="Node ID"
+              aria-label="Filter detections by node"
+              value={nodeFilter}
+              onChange={(e) => setNodeFilter(e.target.value)}
+            />
+            <button type="button" className="btn" onClick={() => void loadData()}>
+              Refresh
+            </button>
+          </div>
         </div>
+
         <table className="table">
           <thead>
             <tr>
               <th>Species</th>
               <th>Node</th>
-              <th>Conf.</th>
+              <th>Confidence</th>
+              <th>Hops</th>
               <th>Time</th>
             </tr>
           </thead>
           <tbody>
-            {detections.map((d) => (
-              <tr key={d.id}>
-                <td><strong>{d.label}</strong></td>
-                <td>{d.node_id}</td>
-                <td>{(d.confidence * 100).toFixed(1)}%</td>
-                <td>{new Date(d.ts).toLocaleString()}</td>
-              </tr>
-            ))}
+            {detections.map((d) => {
+              const pct = Math.max(0, Math.min(100, d.confidence * 100));
+              return (
+                <tr key={d.id}>
+                  <td><strong>{d.label}</strong></td>
+                  <td className="mono">{d.node_id}</td>
+                  <td>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                      <div className="meter-track" style={{ width: 52 }}>
+                        <div
+                          className="meter-fill"
+                          style={{ width: `${pct}%`, backgroundColor: "var(--accent)" }}
+                        />
+                      </div>
+                      <span className="mono" style={{ fontSize: "0.78rem" }}>{pct.toFixed(1)}%</span>
+                    </div>
+                  </td>
+                  <td className="mono">{d.hops}</td>
+                  <td className="mono" style={{ fontSize: "0.77rem", color: "var(--muted)" }}>
+                    {new Date(d.ts).toLocaleString()}
+                  </td>
+                </tr>
+              );
+            })}
             {detections.length === 0 && (
               <tr>
-                <td colSpan={4} style={{ color: "var(--muted)" }}>
+                <td colSpan={5} style={{ color: "var(--muted)" }}>
                   No detections recorded yet.
                 </td>
               </tr>
@@ -84,29 +141,42 @@ export const DetectionsAlertsView: React.FC<DetectionsAlertsViewProps> = ({ onAl
         </table>
       </section>
 
-      <section className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Alerts & Audit Log</h2>
-          <select
-            aria-label="Alert filter"
-            className="select"
-            value={filterAck}
-            onChange={(e) => setFilterAck(e.target.value as "all" | "open" | "ack")}
-          >
-            <option value="all">All Alerts</option>
-            <option value="open">Unacknowledged</option>
-            <option value="ack">Acknowledged</option>
-          </select>
+      <section className="card" style={{ display: "grid", gap: "0.75rem", alignContent: "start" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+          <h2 className="section-title">Alerts</h2>
+          <div style={{ display: "flex", gap: "0.45rem", alignItems: "center" }}>
+            {unackAlerts.length > 0 && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busyAll}
+                onClick={() => void acknowledgeAll()}
+              >
+                {busyAll ? "Updating..." : "Acknowledge all"}
+              </button>
+            )}
+            <select
+              aria-label="Alert filter"
+              className="select"
+              value={filterAck}
+              onChange={(e) => setFilterAck(e.target.value as "all" | "open" | "ack")}
+            >
+              <option value="all">All</option>
+              <option value="open">Unacknowledged</option>
+              <option value="ack">Acknowledged</option>
+            </select>
+          </div>
         </div>
 
-        <div style={{ display: "grid", gap: "0.65rem" }}>
+        <div style={{ display: "grid", gap: "0.55rem" }}>
           {alerts.map((a) => (
             <div
               key={a.id}
               style={{
-                padding: "0.75rem",
+                padding: "0.65rem 0.75rem",
+                background: "var(--surface-alt)",
                 border: "1px solid var(--border)",
-                borderRadius: 6,
+                borderRadius: 3,
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
@@ -114,7 +184,7 @@ export const DetectionsAlertsView: React.FC<DetectionsAlertsViewProps> = ({ onAl
               }}
             >
               <div>
-                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                <div style={{ display: "flex", gap: "0.45rem", alignItems: "center" }}>
                   <span
                     className={`badge ${
                       a.severity === "critical"
@@ -126,19 +196,21 @@ export const DetectionsAlertsView: React.FC<DetectionsAlertsViewProps> = ({ onAl
                   >
                     {a.type}
                   </span>
-                  <strong>{a.node_id ?? a.gateway_id ?? "SYSTEM"}</strong>
+                  <strong className="mono" style={{ fontSize: "0.82rem" }}>
+                    {a.node_id ?? a.gateway_id ?? "System"}
+                  </strong>
                 </div>
-                <div style={{ marginTop: "0.25rem" }}>{a.message}</div>
-                <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>
+                <div style={{ marginTop: "0.25rem", fontSize: "0.85rem" }}>{a.message}</div>
+                <div className="mono" style={{ fontSize: "0.74rem", color: "var(--muted)", marginTop: "0.2rem" }}>
                   {new Date(a.created_at).toLocaleString()}
-                  {a.ack_at ? ` · Ack by ${a.ack_by_email ?? a.ack_by} at ${new Date(a.ack_at).toLocaleTimeString()}` : ""}
+                  {a.ack_at ? ` · Acknowledged by ${a.ack_by_email ?? a.ack_by} at ${new Date(a.ack_at).toLocaleTimeString()}` : ""}
                 </div>
               </div>
               {!a.ack_at && (
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={busyId === a.id}
+                  disabled={busyId === a.id || busyAll}
                   onClick={() => void acknowledge(a.id)}
                 >
                   {busyId === a.id ? "..." : "Acknowledge"}
@@ -146,7 +218,9 @@ export const DetectionsAlertsView: React.FC<DetectionsAlertsViewProps> = ({ onAl
               )}
             </div>
           ))}
-          {alerts.length === 0 && <p style={{ color: "var(--muted)" }}>No alerts match filter.</p>}
+          {alerts.length === 0 && (
+            <p style={{ color: "var(--muted)", margin: 0 }}>No alerts match filter.</p>
+          )}
         </div>
       </section>
     </div>
