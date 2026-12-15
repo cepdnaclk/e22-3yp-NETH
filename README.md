@@ -4,7 +4,6 @@
   <img src="assets/neth-logo.png" alt="NETH Logo" width="90"/>
 
   <h1>NETH | NETWORKED ECOLOGICAL TELEMETRY HUB</h1>
-
   <p><strong>🌍 Intelligent Wildlife Monitoring. Smarter Conservation.</strong></p>
 
   <p>
