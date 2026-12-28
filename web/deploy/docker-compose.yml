@@ -1,0 +1,221 @@
+services:
+  cert-init:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    user: "0:0"
+    entrypoint: ["python", "/app/deploy/scripts/generate_certs.py", "--out-dir", "/certs"]
+    volumes:
+      - neth_certs:/certs
+    restart: "no"
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-neth}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neth_dev_postgres_password}
+      POSTGRES_DB: ${POSTGRES_DB:-neth}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - backend_net
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-neth} -d ${POSTGRES_DB:-neth}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  postgres-backup:
+    image: postgres:17-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-neth}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-neth_dev_postgres_password}
+      PGDATABASE: ${POSTGRES_DB:-neth}
+      BACKUP_RETENTION_DAYS: 14
+    volumes:
+      - ./scripts/backup_postgres.sh:/usr/local/bin/backup_postgres.sh:ro
+      - postgres_backups:/backups
+    entrypoint: ["/bin/sh", "/usr/local/bin/backup_postgres.sh"]
+    networks:
+      - backend_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - backend_net
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  minio:
+    image: pgsty/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-nethminio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-neth_dev_minio_password}
+    volumes:
+      - minio_data:/data
+    networks:
+      - backend_net
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl.conf:/mosquitto/config/acl.conf:ro
+      - neth_certs:/mosquitto/certs:ro
+      - mosquitto_data:/mosquitto/data
+    networks:
+      - iot_dmz
+    depends_on:
+      cert-init:
+        condition: service_completed_successfully
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -p 8883 --cafile /mosquitto/certs/ca.crt --cert /mosquitto/certs/backend.crt --key /mosquitto/certs/backend.key -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    environment:
+      NETH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-neth}:${POSTGRES_PASSWORD:-neth_dev_postgres_password}@postgres:5432/${POSTGRES_DB:-neth}
+      NETH_REDIS_URL: redis://redis:6379/0
+      NETH_S3_ENDPOINT: http://minio:9000
+      NETH_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-nethminio}
+      NETH_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-neth_dev_minio_password}
+      NETH_JWT_SECRET: ${NETH_JWT_SECRET:-neth-local-dev-jwt-secret-key-32-bytes-minimum}
+      NETH_BOOTSTRAP_ADMIN_EMAIL: ${NETH_BOOTSTRAP_ADMIN_EMAIL:-admin@dwc.lk}
+      NETH_BOOTSTRAP_ADMIN_PASSWORD: ${NETH_BOOTSTRAP_ADMIN_PASSWORD:-SuperAdmin!2026}
+      NETH_GATEWAY_INGEST_TOKEN: ${NETH_GATEWAY_INGEST_TOKEN:-neth-local-gateway-ingest-token}
+      NETH_MQTT_ENABLED: "true"
+      NETH_MQTT_HOST: mosquitto
+      NETH_MQTT_PORT: "8883"
+      NETH_MQTT_CA_CERT: /certs/ca.crt
+      NETH_MQTT_CLIENT_CERT: /certs/backend.crt
+      NETH_MQTT_CLIENT_KEY: /certs/backend.key
+      NETH_OIDC_ENABLED: ${NETH_OIDC_ENABLED:-false}
+      NETH_OIDC_CLIENT_ID: ${NETH_OIDC_CLIENT_ID:-}
+      NETH_OIDC_CLIENT_SECRET: ${NETH_OIDC_CLIENT_SECRET:-}
+      NETH_CORS_ORIGINS: '["https://localhost:8443"]'
+    volumes:
+      - neth_certs:/certs:ro
+    networks:
+      - backend_net
+      - iot_dmz
+      - edge_net
+    depends_on:
+      cert-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.gateway
+    environment:
+      NETH_GW_GATEWAY_ID: GW-01
+      NETH_GW_FLEET_SECRET: ${NETH_GW_FLEET_SECRET:-neth-local-fleet-secret-key-2026}
+      NETH_GW_MQTT_HOST: mosquitto
+      NETH_GW_MQTT_PORT: "8883"
+      NETH_GW_MQTT_CA_CERT: /certs/ca.crt
+      NETH_GW_MQTT_CLIENT_CERT: /certs/gateway.crt
+      NETH_GW_MQTT_CLIENT_KEY: /certs/gateway.key
+      NETH_GW_BACKEND_API_URL: http://backend:8000
+      NETH_GW_GATEWAY_API_TOKEN: ${NETH_GATEWAY_INGEST_TOKEN:-neth-local-gateway-ingest-token}
+      NETH_GW_LOCAL_API_TOKEN: ${NETH_GW_LOCAL_API_TOKEN:-neth-local-station-token}
+      NETH_GW_USE_SIMULATOR: ${NETH_GW_USE_SIMULATOR:-true}
+      NETH_GW_SIM_NODE_COUNT: ${NETH_GW_SIM_NODE_COUNT:-10}
+    volumes:
+      - neth_certs:/certs:ro
+      - gateway_data:/app/data
+    networks:
+      - iot_dmz
+    depends_on:
+      cert-init:
+        condition: service_completed_successfully
+      mosquitto:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.dashboard
+    ports:
+      - "8443:8443"
+    volumes:
+      - neth_certs:/etc/nginx/certs:ro
+    networks:
+      - edge_net
+    depends_on:
+      cert-init:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  edge_net:
+    driver: bridge
+  iot_dmz:
+    driver: bridge
+  backend_net:
+    driver: bridge
+    internal: true
+
+volumes:
+  neth_certs:
+  postgres_data:
+  postgres_backups:
+  redis_data:
+  minio_data:
+  mosquitto_data:
+  gateway_data:
