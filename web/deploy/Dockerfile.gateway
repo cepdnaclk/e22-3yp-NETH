@@ -1,0 +1,31 @@
+FROM python:3.13-slim AS builder
+WORKDIR /build
+
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir --upgrade pip \
+    && /opt/venv/bin/pip install --no-cache-dir \
+        "fastapi>=0.115" "uvicorn[standard]>=0.32" "pydantic>=2.10" "pydantic-settings>=2.6" \
+        "httpx>=0.28" "paho-mqtt>=2.1" "python-multipart>=0.0.18" "pyserial>=3.5"
+
+FROM python:3.13-slim AS runtime
+WORKDIR /app
+
+RUN groupadd --gid 10001 neth \
+    && useradd --uid 10001 --gid 10001 --create-home --shell /sbin/nologin neth
+
+COPY --from=builder /opt/venv /opt/venv
+COPY packages/neth_proto/src /app/packages/neth_proto/src
+COPY gateway/src /app/gateway/src
+
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONPATH="/app/packages/neth_proto/src:/app/gateway/src" \
+    PYTHONUNBUFFERED=1
+
+RUN mkdir -p /app/data/sd_watch /app/data/media_staging && chown -R 10001:10001 /app
+USER 10001:10001
+
+EXPOSE 8080
+HEALTHCHECK --interval=20s --timeout=5s --start-period=15s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/local/health')"
+
+CMD ["python", "-m", "neth_gateway.main"]
